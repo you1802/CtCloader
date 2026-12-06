@@ -8,6 +8,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.web.authentication.logout.SecurityContextLogoutHandler;
 import org.springframework.security.web.csrf.CsrfToken;
+import org.springframework.security.web.csrf.CsrfTokenRepository;
+import org.springframework.security.web.csrf.XorCsrfTokenRequestAttributeHandler;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 import you.fileserver.dto.*;
@@ -27,6 +29,9 @@ import static you.fileserver.config.Constants.*;
 @RestController
 @RequiredArgsConstructor
 public class ApiController {
+    private final CsrfTokenRepository csrfTokenRepository;
+    private final XorCsrfTokenRequestAttributeHandler tokenHandler;
+
     private final UploadService uploadService;
     private final DownloadService downloadService;
     private final DeleteService deleteService;
@@ -127,18 +132,26 @@ public class ApiController {
 
     //ユーザー削除用API
     @PostMapping(DELETE_USER_PATH)
-    public Map<String, Object> deleteUser(HttpServletRequest request, HttpServletResponse response, CsrfToken csrfToken, @AuthenticationPrincipal CustomUserDetails userDetail) {
+    public Map<String, Object> deleteUser(HttpServletRequest request, HttpServletResponse response, @AuthenticationPrincipal CustomUserDetails userDetail) {
         authService.deleteUser(userDetail.getUsername());
 
         //ログアウト処理
         SecurityContextLogoutHandler logoutHandler = new SecurityContextLogoutHandler();
         logoutHandler.logout(request, response, null);
 
+        //csrfトークンを生成
+        CsrfToken rawCsrfToken = csrfTokenRepository.generateToken(request);
+        csrfTokenRepository.saveToken(rawCsrfToken, request, response);
+
+        tokenHandler.handle(request, response, () -> rawCsrfToken); //ハンドラを使いリクエストにトークンを紐づけ
+
+        CsrfToken encodedCsrfToken = (CsrfToken) request.getAttribute(CsrfToken.class.getName()); //リクエストからトークンを取得
+
         //メッセージとcsrfトークンの情報を入れてかえす
         return Map.of(
                 "code", 200,
                 "message", "アカウントの削除に成功しました。",
-                "csrfToken", csrfToken.getToken()
+                "csrfToken", encodedCsrfToken.getToken()
         );
     }
 
