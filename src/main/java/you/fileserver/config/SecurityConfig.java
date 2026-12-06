@@ -55,14 +55,14 @@ public class SecurityConfig {
 
                             tokenHandler.handle(request, response, () -> rawCsrfToken); //ハンドラを使いリクエストにトークンを紐づけ
 
-                            CsrfToken encodeCsrfToken = (CsrfToken) request.getAttribute(CsrfToken.class.getName()); //リクエストからトークンを取得
+                            CsrfToken encodedCsrfToken = (CsrfToken) request.getAttribute(CsrfToken.class.getName()); //リクエストからトークンを取得
 
                             // クライアントに200 OKと新しいトークンを返す
                             response.setStatus(HttpServletResponse.SC_OK);
                             response.setContentType("application/json;charset=UTF-8");
                             objectMapper.writeValue(response.getWriter(), Map.of(
                                     "code", 200,
-                                    "csrfToken", encodeCsrfToken.getToken()
+                                    "csrfToken", encodedCsrfToken.getToken()
                             ));
                         }))
 
