@@ -79,6 +79,14 @@ $(function () {
         table.ajax.reload();
     }
 
+    // 自分のファイルのみ表示する処理
+    let onlyOwned = false;
+
+    DataTable.ext.search.push(function (settings, data, dataIndex) {
+        if (!onlyOwned) return true;
+        return Boolean(settings.aoData[dataIndex]?._aData?.owned);  // ownedの値を返す
+    });
+
     /**
      * 与えられたbytesを見やすい形にする(1 KBなど)
      * decimalsは小数点以下何位まで表示するか、デフォルトは2桁
@@ -125,7 +133,8 @@ $(function () {
     const $fileReportBtn = $("#fileReportBtn");
     const $fileReportCloseBtn = $("#fileReportCloseBtn");
     const $fileTransferModal = $("#fileTransferModal");
-
+    const $fileTransferForm = $("#fileTransferForm");
+    const $fileTransferCopyBtn = $("#fileTransferCopyBtn");
 
 
     //ファイル詳細モーダル表示用関数
@@ -161,7 +170,15 @@ $(function () {
         })
 
         // 転送ボタン
-
+        if (row.owned) {
+            $fileDetailTransferBtn.removeClass("d-none");
+            $fileDetailTransferBtn.off().on("click", function () {
+                modalInstance.hide();
+                fileTransferModal(row);
+            })
+        } else {
+            $fileDetailTransferBtn.addClass("d-none");
+        }
 
         // ダウンロードボタン
         if (row.downloadLocked) {
@@ -226,6 +243,38 @@ $(function () {
         $fileReportModal.modal("show");
     }
 
+    // ファイル転送モーダルを呼び出す
+    function fileTransferModal(row) {
+        spinner.show();
+
+        $.ajax({
+            url: "/api/transfer",
+            method: "POST",
+            dataType: "json",
+            data: {fileID: row.fileID},
+        }).done(function (data) {
+            if (data.code === 200) {
+                $fileTransferForm.val(data.URL);
+                $fileTransferModal.modal("show");
+            } else if (data.code === 401) {
+                showToast(data.message, "danger");
+            }
+        }).fail(function (data) {
+            showToast("通信エラー", "danger");
+        }).always(function () {
+            spinner.hide();
+        })
+
+    }
+    window.copyBtnlistener = async function() {
+        try {
+            await navigator.clipboard.writeText($fileTransferForm.val());
+            showToast("コピーしました", "success");
+        } catch (e) {
+            showToast("コピーに失敗しました", "danger");
+        }
+    }
+
     //ファイル削除用モーダルを呼び出す
     function fileDeleteModal(row) {
         if (row.owned) {
@@ -277,6 +326,7 @@ $(function () {
         }).done(function (data) {
             if (data.code === 200) {
                 window.location.href = `/api/download?fileID=${fileID}&token=${data.token}`;
+                tableRefresh();
             } else {
                 showToast(data.message, "danger");
             }
@@ -296,7 +346,7 @@ $(function () {
             type: "POST",
             dataType: 'json',
             data: {
-                targetFileName: fileID,
+                fileID: fileID,
                 fileControlPassword: fileControlPassword
             }
         }).done(function (data) {
@@ -329,7 +379,7 @@ $(function () {
         toast.innerHTML = `
     <div class="toast-header">
     <div class="me-auto">告知</div>
-    <button type="button" class="ntn-close" data-bs-dismiss="toast" aria-label="Close"></button>
+    <button type="button" class="btn-close" data-bs-dismiss="toast" aria-label="Close"></button>
     </div>
     <div class="d-flex">
     <div class="toast-body">${msg}</div>
@@ -343,7 +393,7 @@ $(function () {
         });
         bootstrapToast.show();
 
-        toast.addEventListener("hidden.bs.modal", function () {
+        toast.addEventListener("hidden.bs.toast", function () {
             toast.remove();
         })
     }
@@ -441,16 +491,16 @@ $(function () {
     //不可視設定のチェック時の処理
     $visibleSetting.on("change", function () {
         if ($visibleSetting.prop("checked")) {
-            $setDownloadPasswordGroup.addClass("d-none", true);
-            $setDeletePasswordGroup.addClass("d-none", true);
+            $setDownloadPasswordGroup.addClass("d-none");
+            $setDeletePasswordGroup.addClass("d-none");
             $downloadPasswordEnabled.addClass("is-readonly");
             $downloadPasswordEnabledLabel.addClass("is-readonly");
         } else {
-            $setDeletePasswordGroup.removeClass("d-none", false);
+            if (!isUserLoggedIn) $setDeletePasswordGroup.removeClass("d-none");
             $downloadPasswordEnabled.removeClass("is-readonly");
             $downloadPasswordEnabledLabel.removeClass("is-readonly");
             if ($downloadPasswordEnabled.prop("checked")) {
-                $setDownloadPasswordGroup.removeClass("d-none", false);
+                $setDownloadPasswordGroup.removeClass("d-none");
             }
         }
         switchUploadButton();
@@ -539,6 +589,13 @@ $(function () {
             return;
         }
 
+        // ログイン中、または削除パスワードのバリデーションが通っているか判定
+        const isDeletePasswordValid = isUserLoggedIn || ($setDeletePassword[0].checkValidity() && $confirmSetDeletePassword.hasClass("is-valid"));
+        // ダウンロードパスワード設定時のバリデーション判定
+        const isDownloadPasswordValid = !$downloadPasswordEnabled.prop("checked") || ($setDownloadPassword[0].checkValidity() && $confirmSetDownloadPassword.hasClass("is-valid"));
+        // 両方の条件を満たせばボタンを有効に
+        $uploadButton.prop("disabled", !(isDeletePasswordValid && isDownloadPasswordValid));
+
         if ($downloadPasswordEnabled.prop("checked")) { //ダウンロードパスワードを設定する場合は,削除バスと一緒にバリデーションチェックし通れば有効に
             if ($setDeletePassword[0].checkValidity() && $confirmSetDeletePassword.hasClass("is-valid") && $setDownloadPassword[0].checkValidity() && $confirmSetDownloadPassword.hasClass("is-valid")) {
                 $uploadButton.prop("disabled", false);
@@ -557,9 +614,10 @@ $(function () {
     //アップロードボタンを押したとき条件を満たしていればアップロードし、パスワードを編集不可にする
     $uploadButton.on("click", function () {
         if (!$visibleSetting.prop("checked")) { //不可視設定オフの場合
-            //共通のバリデーションチェック(ファイルが存在しダウンロードパスワードが有効かどうか)
-            if (!(uppy.getFiles().length > 0 && $setDeletePassword[0].checkValidity() && $confirmSetDeletePassword.hasClass("is-valid"))) return;
-
+            //共通のバリデーションチェック(非ログイン時かつファイルが存在しダウンロードパスワードが有効かどうか)
+            if (!isUserLoggedIn) {
+                if (!(uppy.getFiles().length > 0 && $setDeletePassword[0].checkValidity() && $confirmSetDeletePassword.hasClass("is-valid"))) return;
+            }
             //ダウンロードパスワードを設定してる場合のバリデーション
             if ($downloadPasswordEnabled.prop("checked")) {
                 if (!($setDownloadPassword[0].checkValidity() && $confirmSetDownloadPassword.hasClass("is-valid"))) return;
@@ -607,7 +665,12 @@ $(function () {
         $downloadPasswordEnabled.removeClass("is-readonly");
         $downloadPasswordEnabledLabel.removeClass("is-readonly");
         $setDownloadPasswordGroup.addClass("d-none");
-        $setDeletePasswordGroup.removeClass("d-none");
+        // ログイン中なら隠したままにし、非ログイン時のみ表示する
+        if (isUserLoggedIn) {
+            $setDeletePasswordGroup.addClass("d-none");
+        } else {
+            $setDeletePasswordGroup.removeClass("d-none");
+        }
 
         $setDownloadPassword.removeClass("is-valid").prop("readOnly", false);
         $confirmSetDownloadPassword.removeClass("is-valid is-invalid").prop("readOnly", false);
@@ -622,7 +685,6 @@ $(function () {
 
     const $loggedIn = $("#loggedIn");
     const $notLoggedIn = $("#notLoggedIn");
-    const $loginUserNameButton = $("#loginUserNameButton");
     const $userName = $("#userName");
     const $userPassword = $("#userPassword");
     const $confirmUserPassword = $("#confirmUserPassword");
@@ -632,6 +694,7 @@ $(function () {
     const $registerForm = $("#registerForm");
     const $loginUserName = $("#loginUserName");
     const $registrationButton = $("#registrationButton");
+    const $impossibleRegistrationButton = $("#impossibleRegistrationButton");
     const $loginExecuteButton = $("#loginExecuteButton");
     const $loginUserPassword = $("#loginUserPassword")
     const $loginModal = $("#loginModal");
@@ -641,6 +704,7 @@ $(function () {
     const $logoutModal = $("#logoutModal");
     const $logoutExecuteButton = $("#logoutExecuteButton");
     const $userMenuButton = $("#userMenuButton");
+    const $userMenu = $("#userMenu");
     const $loadingSpinner = $("#loadingSpinner");
     const $serverRemainingCapacity = $("#serverRemainingCapacity");
     const $serverUsage = $("#serverUsage");
@@ -649,21 +713,62 @@ $(function () {
     const $userProgressBarArea = $("#userProgressBarArea");
     const $serverProgressBar = $("#serverProgressBar");
     const $userProgressBar = $("#userProgressBar");
+    const $myFileCheckbox = $("#myFileCheckbox");
+    const $loginHistoryBtn = $("#loginHistoryBtn");
+    const $loginHistoryModal = $("#loginHistoryModal");
+    const $loginHistoryTable = $("#loginHistoryTable");
+    const $loginHistoryAlert = $("#loginHistoryAlert");
+    const $passwordChangeBtn = $("#passwordChangeBtn");
+    const $changePasswordForm = $("#changePasswordForm");
+    const $changePasswordSubmitBtn = $("#changePasswordSubmitBtn");
+    const $oldPassword = $("#oldPassword");
+    const $newPassword = $("#newPassword");
+    const $confirmNewPassword = $("#confirmNewPassword");
+    const $changePasswordModal = $("#changePasswordModal");
+    const $deleteAccountExecuteButton = $("#deleteAccountExecuteButton");
+    const $deleteAccountModal = $("#deleteAccountModal");
 
-    //ログイン状態による表示ボタンの切替
+
+    //ログイン状態による表示の切替
+    let isUserLoggedIn = false; //  ログイン状態フラグ
     /**
-     * ナビバーの表示を変更
+     * ナビバー他の表示を変更
      * @param isLoggedIn ログイン状態(true:ログイン済み false:未ログイン)
-     * @param name ユーザー名の文字列
+     * @param name ユーザー名の文字列(ログアウト時は無しでいい)
      */
-    function navbarChange(isLoggedIn, name) {
+    function changeLoginStatus(isLoggedIn, name) {
+        isUserLoggedIn = isLoggedIn;
         if (isLoggedIn) {
+            // ログイン時処理
             $notLoggedIn.addClass("d-none");
             $loggedIn.removeClass("d-none");
-            $userMenuButton.text("👤" + name);
+            $userMenuButton.text("👤" + name + " ▾");
+            $visibleSetting.removeClass("is-readonly");
+            $visibleSettingLabel.removeClass("is-readonly");
+            $setDeletePasswordGroup.addClass("d-none");
         } else {
+            // 非ログイン時処理
+            spinner.show();
+            $.getJSON("/api/enable_create_account") // ユーザー登録の可否による処理
+                .done(function (json) {
+                    if (json.enable) {
+                        $registrationButton.removeClass("d-none");
+                        $impossibleRegistrationButton.addClass("d-none");
+                    } else {
+                        $registrationButton.addClass("d-none");
+                        $impossibleRegistrationButton.removeClass("d-none");
+                    }
+                }).fail(function () {
+                    showToast("通信エラー", "danger");
+                }).always(function () {
+                    spinner.hide();
+                });
             $notLoggedIn.removeClass("d-none");
             $loggedIn.addClass("d-none");
+            $visibleSetting.addClass("is-readonly");
+            $visibleSettingLabel.addClass("is-readonly");
+            $setDeletePasswordGroup.removeClass("d-none");
+            bootstrap.Collapse.getOrCreateInstance("#userMenu", {toggle: false}).hide();
         }
     }
     //ページ読み込み時初回判定
@@ -674,23 +779,24 @@ $(function () {
         $.getJSON("/api/user")
             .done(function (json) {
                 if (json.user === "ゲスト") {
-                    navbarChange(false);
-                    $visibleSetting.addClass("is-readonly");
-                    $visibleSettingLabel.addClass("is-readonly");
+                    changeLoginStatus(false);
                 } else {
-                    navbarChange(true, json.user);
-                    $visibleSetting.removeClass("is-readonly");
-                    $visibleSettingLabel.removeClass("is-readonly");
+                    changeLoginStatus(true, json.user);
                 }
                 $(document).off('ajaxStop');
             });
     });
+    $userMenu.on("shown.bs.collapse", function () {
+        $userMenuButton.text($userMenuButton.text().slice(0, -1) + "▴");
+    });
+    $userMenu.on("hidden.bs.collapse", function () {
+        $userMenuButton.text($userMenuButton.text().slice(0, -1) + "▾");
+    });
 
     //ユーザー登録モーダルのバリデーション系
-    $registerForm.on("submit", function (e) {
-        //イベント伝播停止
-        e.preventDefault();
-        e.stopPropagation();
+    $registerForm.on("submit", function (ev) {
+        ev.preventDefault(); //通常の送信処理停止
+
         //バリに通らなかったらクラス付けて終了
         if (!this.checkValidity()) {
             $registerForm.addClass("was-validated");
@@ -757,7 +863,7 @@ $(function () {
                 spinner.hide();
             });
     });
-    //入力時に判定をクリア
+    //ユーザー名入力時に判定をクリア
     $userName.on("input", function () {
         this.setCustomValidity("");
         $userName.removeClass("is-invalid");
@@ -796,9 +902,8 @@ $(function () {
 
     //ログイン実行ボタンのリスナー
     $loginForm.on("submit", function (e) {
-        //イベント伝播停止
+        //デフォルト挙動停止
         e.preventDefault();
-        e.stopPropagation();
 
         $loginForm.addClass("was-validated");
         if (this.checkValidity()) loginProcess(); //バリに通った場合
@@ -825,12 +930,14 @@ $(function () {
         }).done(function (data) {
             if (data.code === 200) {
                 $("meta[name='_csrf']").attr("content", data.csrfToken);
-                navbarChange(true, name);
-                showToast("ログインに成功しました", "info");$loginModal.modal("hide");tableRefresh();
+                changeLoginStatus(true, name);
+                showToast("ログインに成功しました", "info");
+                $loginModal.modal("hide");
+                tableRefresh();
                 capacityBarUpdate();
             } else {
                 const errorMsg = userName ? "自動ログインに失敗しました。ログイン画面からお試しください。" : "ユーザー名またはパスワードが一致しません";  //呼び出し場所によって文言変更
-                showToast(errorMsg, "danger");$loginModal.modal("hide");
+                showToast(errorMsg, "danger");
             }
         }).fail(function () {
             showToast("通信エラー", "danger");
@@ -846,8 +953,171 @@ $(function () {
         $loginForm.removeClass("was-validated");
     });
 
+    // マイファイルボタンのリスナー
+    $myFileCheckbox.on("change", function () {
+        const checked = $myFileCheckbox.is(":checked");
+        onlyOwned = checked;
 
-    //ログアウト実行ボタンのイベントリスナー
+        $myFileCheckbox
+            .closest("label")
+            .toggleClass("btn-outline-info", !checked)
+            .toggleClass("btn-info", checked);
+
+        tableRefresh();
+    });
+
+    // ログイン履歴ボタンの処理
+    function escapeHtml(value) {
+        return String(value ?? "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
+    }
+
+    function formatLoginAt(loginAt) {
+        if (!loginAt) return "-";
+        return String(loginAt).replace("T", " ").slice(0, 19);
+    }
+
+    function renderRows(list) {
+        const rows = Array.isArray(list) ? list.slice(0, 10) : [];
+
+        if (rows.length === 0) {
+            $loginHistoryAlert.removeClass("d-none");
+            return;
+        }
+
+        const rowsHtml = rows.map(function (row, index) {
+            const badgeHtml = row.success ? `<span class="badge text-bg-success">成功</span>` : `<span class="badge text-bg-danger">失敗</span>`;
+            const ipClass = row.success ? "" : "text-danger";
+            return `
+        <tr>
+          <td>${index + 1}</td>
+          <td>${escapeHtml(formatLoginAt(row.loginAt))}</td>
+          <td><span class="${ipClass}">${escapeHtml(row.ip)}</span></td>
+          <td>${badgeHtml}</td>
+        </tr>
+      `;
+        }).join("");
+
+        $loginHistoryTable.html(rowsHtml);
+    }
+
+    $loginHistoryBtn.on("click", function () {
+        spinner.show();
+        $loginHistoryBtn.prop("disabled", true);
+        $loginHistoryAlert.addClass("d-none");
+
+        $.getJSON("/user/api/login-history")
+            .done(function (json) {
+                renderRows(json);
+                $loginHistoryModal.modal("show");
+            }).fail(function () {
+                showToast("通信エラー", "danger");
+        }).always(function () {
+           spinner.hide();
+           $loginHistoryBtn.prop("disabled", false);
+        });
+    })
+
+
+    // パスワード変更モーダルの処理
+    $changePasswordForm.on("submit", function (ev) {
+        ev.preventDefault(); //通常の送信処理停止
+
+        //バリに通らなかったらクラス付けて終了
+        if (!this.checkValidity()) {
+            $changePasswordForm.addClass("was-validated");
+            return;
+        }
+        //バリに通った場合
+        $changePasswordForm.addClass("was-validated");
+        $changePasswordSubmitBtn.prop("disabled", true);  //通信中、ボタン無効
+        spinner.show();
+
+        $.ajax({
+            url: "/user/api/password_change",
+            method: "POST",
+            dataType: "json",
+            data: {
+                oldPassword: $oldPassword.val(),
+                newPassword: $newPassword.val()
+            }
+        }).done(function (data) {
+            if (data.code === 200) {
+                showToast(data.message, "info");
+                $changePasswordModal.modal("hide");
+            }  else {
+                showToast(data.message, "danger");
+            }
+        }).fail(function () {
+            showToast("通信エラー", "danger");
+        }).always(function () {
+            $changePasswordSubmitBtn.prop("disabled", false);
+            spinner.hide();
+        });
+    });
+
+    // パスワードダブルチェック (CPM = changePasswordModal)
+    function checkConfirmPasswordCPM() {
+        const password = $newPassword.val();
+        const confirmPassword = $confirmNewPassword.val();
+        const conPassInputEl = $confirmNewPassword[0]; //生DOM取得
+        //どちらかが空ならチェックしない
+        if (password === "" || confirmPassword === "") {
+            conPassInputEl.setCustomValidity("");
+            $confirmNewPassword.removeClass("is-invalid");
+            return;
+        }
+        if (password !== confirmPassword) {
+            conPassInputEl.setCustomValidity("エラー");
+            $confirmNewPassword.addClass("is-invalid");
+        } else {
+            conPassInputEl.setCustomValidity("");
+            $confirmNewPassword.removeClass("is-invalid");
+        }
+    }
+    $newPassword.on("input blur", checkConfirmPasswordCPM);
+    $confirmNewPassword.on("input blur", checkConfirmPasswordCPM);
+
+    //パスワード変更モーダルを閉じたときフォームをリセットする
+    $changePasswordModal.on("hidden.bs.modal", function () {
+        $changePasswordForm[0].reset();
+        $changePasswordForm.removeClass("was-validated");
+        $changePasswordForm.find(".form-control").removeClass("is-invalid");
+    });
+
+
+    // アカウント削除ボタンのリスナー
+    $deleteAccountExecuteButton.on("click", function () {
+        spinner.show();
+        $deleteAccountExecuteButton.prop("disabled", true);
+        $.ajax({
+            url: "/user/api/delete_user",
+            method: "POST",
+            dataType: "json",
+        }).done(function (data) {
+            if (data.code === 200) {
+                showToast(data.message, "info");
+                $("meta[name='_csrf']").attr("content", data.csrfToken);
+                changeLoginStatus(false);
+                tableRefresh();
+                $deleteAccountModal.modal("hide");
+            } else {
+                showToast("アカウントの削除に失敗しました", "warning");
+            }
+        }).fail(function () {
+            showToast("通信エラー", "danger");
+        }).always(function () {
+            spinner.hide();
+            $deleteAccountExecuteButton.prop("disabled", false);
+        });
+    });
+
+
+    // ログアウト実行ボタンのリスナー
     $logoutExecuteButton.on("click", function () {
         $logoutExecuteButton.prop("disabled", true);    //通信の間、ボタン無効
         spinner.show();
@@ -856,7 +1126,7 @@ $(function () {
             method: "POST",
             dataType: "json",
         }).done(function (data) {
-            navbarChange(false);
+            changeLoginStatus(false);
             $("meta[name='_csrf']").attr("content", data.csrfToken);
             tableRefresh();
             $logoutModal.modal("hide");

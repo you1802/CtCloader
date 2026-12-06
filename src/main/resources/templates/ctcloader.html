@@ -34,9 +34,10 @@
 
 </head>
 <body>
+<!-- ナビバー -->
 <nav class="navbar navbar-expand bg-body-tertiary sticky-top border-bottom" data-bs-theme="light">
-    <!-- ナビバー表示ボタン -->
-    <div class="container-fluid">
+    <div class="container-fluid flex-wrap flex-row">
+        <!-- 左側 -->
         <div class="d-flex align-items-center gap-2">
             <!-- ロゴとアプリ名 -->
             <span class="navbar-brand d-flex align-items-center gap-2 p-0">
@@ -45,21 +46,30 @@
             </span>
             <button type="button" class="btn btn-outline-secondary btn-sm p-1 py-0" data-bs-toggle="modal" data-bs-target="#siteOverview">このサイトについて</button>
         </div>
-
+        <!-- 右側 -->
         <div class="ms-auto d-flex gap-1">
             <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#uploadModal">アップロード</button>
             <div id="notLoggedIn" class="d-none"><!-- 未ログイン時グループ -->
             <button type="button" class="btn btn-info" id="registrationButton" data-bs-toggle="modal" data-bs-target="#registerModal">ユーザー登録</button>
+                <button type="button" class="btn btn-secondary opacity-75" id="impossibleRegistrationButton" onclick="alert(`サーバー容量限界のため、ユーザー登録できません。`)">ユーザー登録不可</button>
             <button type="button" class="btn btn-info" id="loginButton" data-bs-toggle="modal" data-bs-target="#loginModal">ログイン</button>
             </div>
             <div id="loggedIn" class="d-none d-inline-flex gap-1 align-items-center"><!-- ログイン時グループ -->
-                <div class="dropdown">
-                    <!-- ユーザーボタンドロップダウン -->
-                    <button class="btn btn-outline-info dropdown-toggle text-dark" type="button" id="userMenuButton" data-bs-toggle="dropdown" aria-expanded="false">user</button>
-                    <ul class="dropdown-menu dropdown-menu-end">
-                        <li><button type="button" class="dropdown-item text-danger" id="deleteAccountButton" data-bs-toggle="modal" data-bs-target="#deleteAccountModal">アカウント削除</button></li>
-                        <li><hr class="dropdown-divider"></li>
-                        <li><button type="button" class="dropdown-item" id="logoutButton" data-bs-toggle="modal" data-bs-target="#logoutModal">ログアウト</button></li>
+                <button class="btn btn-outline-info text-dark" type="button" id="userMenuButton" data-bs-toggle="collapse" data-bs-target="#userMenu" aria-expanded="false" aria-controls="userMenu">user</button>
+            </div>
+        </div>
+        <!-- ユーザーボタン展開メニュー -->
+        <div class="collapse w-100" id="userMenu">
+            <div class="pt-2">
+                <div class="pt-2 border-top">
+                    <ul class="navbar-nav flex-row flex-wrap justify-content-end align-items-center gap-2">
+                        <li><label class="btn btn-outline-info btn-sm">マイファイル<input class="form-check-input ms-1" type="checkbox" id="myFileCheckbox"></label></li>
+                        <li><button type="button" class="btn btn-info btn-sm" id="loginHistoryBtn">ログイン履歴</button></li>
+                        <li><button type="button" class="btn btn-info btn-sm" id="passwordChangeBtn" data-bs-toggle="modal" data-bs-target="#changePasswordModal">パスワード変更</button></li>
+                        <li class="vr align-self-center" style="height: 1.25rem;" aria-hidden="true"></li>
+                        <li><button type="button" class="btn btn-danger btn-sm" id="deleteAccountButton" data-bs-toggle="modal" data-bs-target="#deleteAccountModal">アカウント削除</button></li>
+                        <li class="vr align-self-center" style="height: 1.25rem;" aria-hidden="true"></li>
+                        <li><button type="button" class="btn btn-secondary btn-sm" id="logoutButton" data-bs-toggle="modal" data-bs-target="#logoutModal">ログアウト</button></li>
                     </ul>
                 </div>
             </div>
@@ -183,11 +193,81 @@
                 </div>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" id="uploadModalCloseButtonFooter">とじる</button>
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" id="uploadModalCloseButtonFooter">閉じる</button>
                 <button type="button" id="uploadButton" class="btn btn-primary" disabled>アップロード</button>
             </div>
         </div>
     </div>
+</div>
+
+<!-- ログイン履歴モーダル -->
+<div class="modal fade" id="loginHistoryModal" tabindex="-1" aria-labelledby="loginHistoryModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h1 class="modal-title fs-5">ログイン履歴（直近10件）</h1>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+          <div id="loginHistoryAlert" class="alert alert-danger d-none" role="alert">
+              データがありません
+          </div>
+          <div class="table-responsive">
+            <table class="table table-sm">
+              <thead>
+                <tr>
+                  <th scope="col"></th>
+                  <th scope="col">ログイン日時</th>
+                  <th scope="col">接続元IP</th>
+                  <th scope="col">成否</th>
+                </tr>
+              </thead>
+              <tbody id="loginHistoryTable">
+
+              </tbody>
+            </table>
+          </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">閉じる</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- パスワード変更モーダル -->
+<div class="modal fade" id="changePasswordModal" tabindex="-1" aria-labelledby="changePasswordModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h1 class="modal-title fs-5" id="changePasswordModalModalLabel">パスワード変更</h1>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+          <form id="changePasswordForm" class="needs-validation" novalidate>
+              <div class="mb-5">
+                  <label for="oldPassword">現在のパスワード (半角英数字・記号で 8〜32文字)</label>
+                  <input type="password" class="form-control registerFormElement" id="oldPassword" required pattern="[\x21-\x7E]{8,32}">
+                  <div class="invalid-feedback">入力内容に誤りがあります。半角で正しく入力されているかご確認ください。</div>
+              </div>
+              <div class="mb-3">
+                  <label for="newPassword">新しいパスワード (半角英数字・記号で 8〜32文字)</label>
+                  <input type="password" class="form-control registerFormElement" id="newPassword" required pattern="[\x21-\x7E]{8,32}">
+                  <div class="invalid-feedback">入力内容に誤りがあります。半角で正しく入力されているかご確認ください。</div>
+              </div>
+              <div class="mb-3">
+                  <label for="confirmNewPassword">新しいパスワード(確認用)</label>
+                  <input type="password" class="form-control registerFormElement" id="confirmNewPassword" required>
+                  <div class="invalid-feedback">パスワードが違います。</div>
+              </div>
+          </form>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">閉じる</button>
+        <button type="submit" class="btn btn-primary" id="changePasswordSubmitBtn" form="changePasswordForm">変更する</button>
+      </div>
+    </div>
+  </div>
 </div>
 
 <!-- 問題を報告モーダル -->
@@ -199,11 +279,11 @@
         <button type="button" class="btn-close" data-bs-target="#fileDetailModal" data-bs-toggle="modal" aria-label="Close"></button>
       </div>
       <div class="modal-body">
-          <label for="fileReportForm" class="form-label">問題の詳細</label>
-          <textarea type="text" class="form-control" id="fileReportForm" style="resize: none" name="comment" placeholder="内容を記入してください。"></textarea>
+          <label for="fileReportForm" class="form-label">問題の詳細を100文字以内で記入してください</label>
+          <textarea class="form-control" id="fileReportForm" style="resize: none" name="comment" maxlength="100"></textarea>
       </div>
       <div class="modal-footer">
-        <button type="button" class="btn btn-secondary" id="fileReportCloseBtn" data-bs-target="#fileDetailModal" data-bs-toggle="modal">Close</button>
+        <button type="button" class="btn btn-secondary" id="fileReportCloseBtn" data-bs-target="#fileDetailModal" data-bs-toggle="modal">戻る</button>
         <button type="button" class="btn btn-primary" id="fileReportBtn">送信</button>
       </div>
     </div>
@@ -216,15 +296,18 @@
     <div class="modal-content">
       <div class="modal-header">
         <h1 class="modal-title fs-5" id="fileTransferModalLabel">ファイル転送</h1>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        <button type="button" class="btn-close" data-bs-target="#fileDetailModal" data-bs-toggle="modal" aria-label="Close"></button>
       </div>
       <div class="modal-body">
-          <label for="fileTransferForm" class="form-label">転送</label>
-          <input class="form-control form-control-sm" id="fileTransferForm" type="text" readonly>
+          <label for="fileTransferForm"
+                 class="form-label">下記URLを転送相手に共有しファイルをDLできます（有効期限:1日）</label>
+          <div class="input-group input-group-sm">
+              <input class="form-control" id="fileTransferForm" type="text" onfocus="this.select()" readonly>
+              <button class="btn btn-outline-secondary" type="button" id="fileTransferCopyBtn" onclick="copyBtnlistener()">コピー</button>
+          </div>
       </div>
       <div class="modal-footer">
-        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
-        <button type="button" class="btn btn-primary">Save changes</button>
+        <button type="button" class="btn btn-secondary" data-bs-target="#fileDetailModal" data-bs-toggle="modal">戻る</button>
       </div>
     </div>
   </div>
@@ -249,14 +332,14 @@
                 </form>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-bs-target="#fileDetailModal" data-bs-toggle="modal">キャンセル</button>
+                <button type="button" class="btn btn-secondary" data-bs-target="#fileDetailModal" data-bs-toggle="modal">戻る</button>
                 <button type="button" class="btn" data-bs-dismiss="modal" id="fileControlExecuteButton"></button>
             </div>
         </div>
     </div>
 </div>
 
-<!-- ユーザー登録のモーダル -->
+<!-- ユーザー登録モーダル -->
 <div class="modal fade" id="registerModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog">
         <div class="modal-content">
@@ -266,7 +349,7 @@
             </div>
             <div class="modal-body">
                 <form id="registerForm" class="needs-validation" novalidate>
-                    <div class="mb-3">
+                    <div class="mb-5">
                         <label for="userName">ユーザー名 (半角英数字・記号で 4〜32文字)</label>
                         <input type="text" class="form-control registerFormElement" id="userName" required pattern="[\x21-\x7E]{4,32}">
                         <div id="userNameInfo" class="invalid-feedback">エラー</div>
@@ -291,7 +374,7 @@
     </div>
 </div>
 
-<!-- ログアウト用モーダル -->
+<!-- ログアウトモーダル -->
 <div class="modal fade" id="logoutModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-sm">
         <div class="modal-content">
@@ -310,7 +393,7 @@
     </div>
 </div>
 
-<!-- ログイン用モーダル -->
+<!-- ログインモーダル -->
 <div class="modal fade" id="loginModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog">
         <div class="modal-content">
@@ -340,7 +423,7 @@
     </div>
 </div>
 
-<!-- アカウント削除用モーダル -->
+<!-- アカウント削除モーダル -->
 <div class="modal fade" id="deleteAccountModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-danger text-white">
@@ -400,9 +483,9 @@
       </div>
       <div class="modal-footer">
           <button type="button" id="fileDetailReportBtn" class="btn btn-secondary"><i class="bi bi-exclamation-triangle"></i> 問題を報告</button>
-          <button type="button" id="fileDetailDeleteBtn" class="btn btn-danger"><i class="bi bi-trash"></i> 削除</button>
+          <button type="button" id="fileDetailDeleteBtn" class="btn btn-danger me-auto"><i class="bi bi-trash"></i> 削除</button>
 
-          <button type="button" id="fileDetailTransferBtn" class="btn btn-info ms-auto">転送 <i class="bi bi-send"></i></button>
+          <button type="button" id="fileDetailTransferBtn" class="btn btn-info">転送 <i class="bi bi-send"></i></button>
         <button type="button" id="fileDetailDownloadBtn" class="btn btn-primary"><i class="bi bi-lock-fill text-warning" id="fileDetailLockIcon"></i> ダウンロード <i class="bi bi-download" id="fileDetailDownloadIcon"></i></button>
       </div>
     </div>
