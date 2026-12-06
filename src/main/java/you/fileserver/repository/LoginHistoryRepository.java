@@ -1,5 +1,6 @@
 package you.fileserver.repository;
 
+import jakarta.transaction.Transactional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 import you.fileserver.dto.entity.LoginHistory;
@@ -18,5 +19,6 @@ public interface LoginHistoryRepository extends JpaRepository<LoginHistory, Long
     <T> List<T> findTop10ByUsernameOrderByLoginAtDesc(String username, Class<T> type);
 
     /** ユーザーのログイン履歴を削除する。ユーザー削除用。 */
+    @Transactional
     void deleteByUsername(String username);
 }
