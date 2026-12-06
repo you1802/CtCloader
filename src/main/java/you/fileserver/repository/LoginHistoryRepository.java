@@ -16,4 +16,7 @@ public interface LoginHistoryRepository extends JpaRepository<LoginHistory, Long
      * @param <T> ジェネリックメソッド
      */
     <T> List<T> findTop10ByUsernameOrderByLoginAtDesc(String username, Class<T> type);
+
+    /** ユーザーのログイン履歴を削除する。ユーザー削除用。 */
+    void deleteByUsername(String username);
 }
