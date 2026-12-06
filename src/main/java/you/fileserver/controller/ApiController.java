@@ -137,7 +137,7 @@ public class ApiController {
         //メッセージとcsrfトークンの情報を入れてかえす
         return Map.of(
                 "code", 200,
-                "message", "ユーザーの削除に成功しました。",
+                "message", "アカウントの削除に成功しました。",
                 "csrfToken", csrfToken.getToken()
         );
     }
