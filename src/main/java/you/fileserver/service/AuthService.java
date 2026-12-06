@@ -9,6 +9,7 @@ import you.fileserver.dto.DefaultApiResponse;
 import you.fileserver.dto.entity.UserAccount;
 import you.fileserver.dto.projection.DeleteFileInfoProjection;
 import you.fileserver.exception.ServerErrorException;
+import you.fileserver.repository.LoginHistoryRepository;
 import you.fileserver.repository.UploadFileInfoRepository;
 import you.fileserver.repository.UploadFilePasswordRepository;
 import you.fileserver.security.annotation.IsAdmin;
@@ -36,6 +37,7 @@ public class AuthService {
     private final FileSizeLimitCalculator fileSizeLimitCalculator;
     private final UploadFileInfoRepository uploadFileInfoRepository;
     private final UploadFilePasswordRepository uploadFilePasswordRepository;
+    private final LoginHistoryRepository loginHistoryRepository;
     private final PasswordEncoder passwordEncoder;
 
     /**
@@ -115,6 +117,7 @@ public class AuthService {
         });
 
         userAccountRepository.deleteById(username); //ユーザー情報を削除
+        loginHistoryRepository.deleteByUsername(username); //ユーザーのログイン履歴の削除
 
         log.info("delete user {} success", username); //ログを出力
     }

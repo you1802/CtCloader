@@ -137,7 +137,7 @@ public class ApiController {
         //メッセージとcsrfトークンの情報を入れてかえす
         return Map.of(
                 "code", 200,
-                "message", "ユーザーの削除に成功しました。",
+                "message", "アカウントの削除に成功しました。",
                 "csrfToken", csrfToken.getToken()
         );
     }
@@ -151,11 +151,6 @@ public class ApiController {
     /*
      * マイページ関連
      */
-    //ログイン中ユーザー自身が、アップロードしたファイルのみの詳細リストを取得するAPI(ログイン時専用)
-    @GetMapping(OWNED_FILE_DETAILS_JSON_PATH)
-    public List<ForumFileDetail> ownedFileDetails(@AuthenticationPrincipal CustomUserDetails userDetail) {
-        return fileDetailService.getUserOwnedFileDetails(userDetail.getUsername());
-    }
 
     //ログイン履歴を取得するAPI(ログイン時専用)
     @GetMapping(LOGIN_HISTORY_PATH)

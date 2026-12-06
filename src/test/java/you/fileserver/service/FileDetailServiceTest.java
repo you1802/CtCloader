@@ -158,21 +158,6 @@ class FileDetailServiceTest {
         assertNull(fileDetailService.getTargetFileDetail("file1", null));
     }
 
-    // ---------- getUserOwnedFileDetails ----------
-
-    @Test
-    void getUserOwnedFileDetails_allOwned() {
-        List<UserForumFileInfoProjection> files = List.of(forumFile("file1", "me"));
-        when(uploadFileInfoRepository.findByOwner(eq("me"), eq(UserForumFileInfoProjection.class)))
-                .thenReturn(files);
-
-        List<ForumFileDetail> result = fileDetailService.getUserOwnedFileDetails("me");
-
-        assertEquals(1, result.size());
-        assertTrue(result.getFirst().isOwned());
-        assertEquals("file1", result.getFirst().getFileID());
-    }
-
     // ---------- getAllFileSize ----------
 
     @Test

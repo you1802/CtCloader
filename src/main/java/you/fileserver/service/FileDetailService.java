@@ -9,7 +9,6 @@ import you.fileserver.dto.projection.AdminTargetFileDetailProjection;
 import you.fileserver.dto.projection.TargetFileDetailProjection;
 import you.fileserver.dto.projection.UserForumFileInfoProjection;
 import you.fileserver.security.annotation.IsAdmin;
-import you.fileserver.security.annotation.IsUser;
 import you.fileserver.security.authentication.CustomUserDetails;
 import you.fileserver.dto.projection.FileSizeInfoProjection;
 import you.fileserver.repository.UploadFileInfoRepository;
@@ -92,33 +91,6 @@ public class FileDetailService {
             }
             return null; //ファイル所有者でない場合NULLをかえす
         }).orElse(null); //ログイン中でない場合NULLをかえす
-    }
-
-    /**
-     * 自身のアップロードしたファイルの詳細を取得する(ログイン中ユーザー専用)
-     * @param username ログイン中ユーザー名
-     * @return ファイルリスト
-     */
-    @IsUser
-    public List<ForumFileDetail> getUserOwnedFileDetails(String username) {
-        //ユーザーが自分でアップロードしたファイルリストを取得
-        List<UserForumFileInfoProjection> ownedUploadFiles = uploadFileInfoRepository.findByOwner(username, UserForumFileInfoProjection.class);
-
-        List<ForumFileDetail> fileDetailList = new ArrayList<>(); //ユーザーに送るデータリスト
-
-        //必要な情報をビルドしてリストに格納
-        for (UserForumFileInfoProjection userFileInfo : ownedUploadFiles) {
-            fileDetailList.add(ForumFileDetail.builder()
-                    .fileID(userFileInfo.getFileID())
-                    .size(userFileInfo.getSize())
-                    .filename(userFileInfo.getFilename())
-                    .uploadDate(userFileInfo.getUploadDate())
-                    .downloadLocked(userFileInfo.isDownloadLocked())
-                    .owned(true)
-                    .lastDownloadDate(userFileInfo.getLastDownloadDate())
-                    .build());
-        }
-        return fileDetailList;
     }
 
     /**
