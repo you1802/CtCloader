@@ -138,9 +138,9 @@
                                         <input class="form-check-input" type="checkbox" id="downloadPasswordEnabled">
                                     </div>
                                     <label for="uploadComment"
-                                           class="col-form-label col-5">コメント(任意)</label>
+                                           class="col-form-label col-5 comment-box">コメント(任意)(100文字まで)</label>
                                     <div class="col-sm-6">
-                                        <input type="text" class="form-control" id="uploadComment">
+                                        <textarea type="text" class="form-control comment-box" id="uploadComment" maxlength="100"></textarea>
                                     </div>
                                 </div>
                                 <div id="setDeletePasswordGroup">
@@ -478,7 +478,7 @@
           </div>
           <div class="mb-2 mx-3">
               <label for="fileDetailComment" class="form-label fw-bold text-secondary small">投稿者コメント</label>
-              <textarea id="fileDetailComment" class="form-control" style="resize: none" readonly placeholder="コメントがありません。"></textarea>
+              <textarea id="fileDetailComment" class="form-control comment-box" style="resize: none" readonly placeholder="コメントがありません。"></textarea>
           </div>
       </div>
       <div class="modal-footer">
@@ -527,11 +527,6 @@
         </div>
     </div>
 </div>
-
-
-<!-- スクロール確認用スペーサー -->
-<div style="height: 200vh;"></div>
-<p>a</p>
 
 <!-- トースト用のコンテナ -->
 <div id="toastContainer" class="toast-container position-fixed bottom-0 end-0 p-3"></div>
