@@ -137,13 +137,54 @@ $(function () {
     const $fileTransferCopyBtn = $("#fileTransferCopyBtn");
 
 
-    //ファイル詳細モーダル表示用関数
-    let isModalOpenProcessing = false;
+    // 処理重複防止用フラグ　（各処理の最初にtrueにし、最後にfalseにする）
+    let isProcessing = false;
 
+    /**
+     * （主にボタンの）リスナー関数に対する処理重複防止用ラッパー関数
+     * @param fn リスナー関数
+     * @returns {function(...[*]): *} リスナーに処理済み関数を返す
+     */
+    function duplicationPrevention(fn) {
+        return function (...args) {
+            if (isProcessing) return;
+
+            isProcessing = true;
+            const $btn = $(this);
+            $btn.prop("disabled", true);
+            spinner.show();
+
+            let fnToRtn;
+            try {
+                fnToRtn = fn.apply(this, args); // リスナー関数実行
+            } catch (e) {
+                isProcessing = false;
+                $btn.prop("disabled", false);
+                spinner.hide();
+            }
+
+            // 関数中の処理ごとに分岐
+            if (fnToRtn && typeof fnToRtn.always === "function") {
+                fnToRtn.always(function () {
+                    isProcessing = false;
+                    $btn.prop("disabled", false);
+                    spinner.hide();
+                });
+            } else {
+                isProcessing = false;
+                $btn.prop("disabled", false);
+                spinner.hide();
+            }
+
+            return fnToRtn;
+        };
+    }
+
+    /* ファイル詳細モーダル表示用関数 */
     window.openFileDetailModal = function(row) {
-        if (isModalOpenProcessing) return;  // 既に処理中なら何もしない
+        if (isProcessing) return;  // 既に処理中なら何もしない
         spinner.show();
-        isModalOpenProcessing = true;
+        isProcessing = true;
         const modalInstance = bootstrap.Modal.getOrCreateInstance($fileDetailModal[0]);
         // ヘッダー
         const ownedIcon = row.owned ? '<span class="badge text-bg-info p-1 d-inline-block me-2" title="あなたがアップロードしたファイルです">👤</span>' : '';
@@ -194,52 +235,43 @@ $(function () {
         })
         // 通信処理
         $.getJSON(`/api/target-file-detail?fileID=${row.fileID}`)
-            .done(function (json) {
-                if (!json) {
+            .done(function (data) {
+                if (!data) {
                     showToast("このファイルは表示できません", "danger");
                     return;
                 }
-                $fileDetailComment.text(json.comment);
-                $fileDetailDownloadCount.text(json.downloadCount + " 回");
+                $fileDetailComment.text(data.comment);
+                $fileDetailDownloadCount.text(data.downloadCount + " 回");
 
                 modalInstance.show();
             })
-            .fail(function () {
-                showToast("通信エラー", "danger");
-            })
+            .fail(handlingAjaxFailErrors)
             .always(function () {
                 spinner.hide();
-                isModalOpenProcessing = false;
+                isProcessing = false;
             });
-
-
     };
-
 
     //ファイルのダウンロードまたはアップロードのパスワード入力用モーダルのイベントリスナー
     $fileControlModal.on("hidden.bs.modal", function () {
         $fileControlPassword.val("");
     })
 
-    // 問題を報告モーダルも呼び出す
+    // 問題を報告モーダルを呼び出す
     function fileReportModal(row) {
+
         $fileReportForm.val("");
-        $fileReportBtn.off().on("click", function () {
-            spinner.show();
-            $.ajax({
+        $fileReportBtn.off().on("click", duplicationPrevention(function () {
+            return  $.ajax({
                 url: "/api/file_report",
                 method: "POST",
                 dataType: "json",
                 data: { fileID: row.fileID, comment: $fileReportForm.val() },
             }).done(function (data) {
-                if (data.code === 200) showToast(data.message, "success");
+                showToast(data.message, "success");
                 $fileReportCloseBtn.trigger("click");
-            }).fail(function () {
-                showToast("通信エラー", "danger");
-            }).always(function () {
-                spinner.hide();
-            })
-        })
+            }).fail(handlingAjaxFailErrors);
+        }));
         $fileReportModal.modal("show");
     }
 
@@ -259,13 +291,12 @@ $(function () {
             } else if (data.code === 401) {
                 showToast(data.message, "danger");
             }
-        }).fail(function (data) {
-            showToast("通信エラー", "danger");
-        }).always(function () {
-            spinner.hide();
-        })
-
+        }).fail(handlingAjaxFailErrors)
+            .always(function () {
+                spinner.hide();
+            })
     }
+    // htmlで登録
     window.copyBtnlistener = async function() {
         try {
             await navigator.clipboard.writeText($fileTransferForm.val());
@@ -325,14 +356,12 @@ $(function () {
             }
         }).done(function (data) {
             if (data.code === 200) {
-                window.location.href = `/api/download?fileID=${fileID}&token=${data.token}`;
+                window.location.href = `/api/download?fileID=${encodeURIComponent(fileID)}&token=${encodeURIComponent(data.token)}`;
                 tableRefresh();
             } else {
                 showToast(data.message, "danger");
             }
-        }).fail(function () {
-            showToast("通信エラー", "danger");
-        })
+        }).fail(handlingAjaxFailErrors)
     }
 
     /**
@@ -341,6 +370,7 @@ $(function () {
      * @param fileControlPassword 削除用パスワード
      */
     function deleteFile(fileID, fileControlPassword) {
+        spinner.show();
         $.ajax({
             url: "/api/delete",
             type: "POST",
@@ -357,9 +387,9 @@ $(function () {
             }
             tableRefresh();
             capacityBarUpdate();
-        })
-            .fail(function () {
-                showToast("通信エラー", "danger");
+        }).fail(handlingAjaxFailErrors)
+            .always(function () {
+                spinner.hide();
             })
     }
 
@@ -382,9 +412,10 @@ $(function () {
     <button type="button" class="btn-close" data-bs-dismiss="toast" aria-label="Close"></button>
     </div>
     <div class="d-flex">
-    <div class="toast-body">${msg}</div>
+    <div class="toast-body"></div>
     </div>
     `;
+        toast.querySelector(".toast-body").textContent = msg;
 
         container.appendChild(toast);
 
@@ -699,7 +730,7 @@ $(function () {
     const $loginUserPassword = $("#loginUserPassword")
     const $loginModal = $("#loginModal");
     const $loginForm = $("#loginForm");
-    const $loginButton  =$("#loginButton");
+    const $loginButton = $("#loginButton");
     const $logoutButton = $("#logoutButton");
     const $logoutModal = $("#logoutModal");
     const $logoutExecuteButton = $("#logoutExecuteButton");
@@ -750,17 +781,16 @@ $(function () {
             // 非ログイン時処理
             spinner.show();
             $.getJSON("/api/enable_create_account") // ユーザー登録の可否による処理
-                .done(function (json) {
-                    if (json.enable) {
+                .done(function (data) {
+                    if (data.enable) {
                         $registrationButton.removeClass("d-none");
                         $impossibleRegistrationButton.addClass("d-none");
                     } else {
                         $registrationButton.addClass("d-none");
                         $impossibleRegistrationButton.removeClass("d-none");
                     }
-                }).fail(function () {
-                    showToast("通信エラー", "danger");
-                }).always(function () {
+                }).fail(handlingAjaxFailErrors)
+                .always(function () {
                     spinner.hide();
                 });
             $notLoggedIn.removeClass("d-none");
@@ -768,24 +798,22 @@ $(function () {
             $visibleSetting.addClass("is-readonly");
             $visibleSettingLabel.addClass("is-readonly");
             $setDeletePasswordGroup.removeClass("d-none");
+            $myFileCheckbox.prop("checked", false).trigger("change", true);
             bootstrap.Collapse.getOrCreateInstance("#userMenu", {toggle: false}).hide();
         }
     }
     //ページ読み込み時初回判定
-    let isInitialDetermination = false;
-    $(document).ajaxStop(() => {
-        if (isInitialDetermination) return;
-        isInitialDetermination = true;
-        $.getJSON("/api/user")
-            .done(function (json) {
-                if (json.user === "ゲスト") {
-                    changeLoginStatus(false);
-                } else {
-                    changeLoginStatus(true, json.user);
-                }
-                $(document).off('ajaxStop');
-            });
+    $.getJSON("/api/user")
+        .done(function (json) {
+            if (json.user === "ゲスト") {
+                changeLoginStatus(false);
+            } else {
+                changeLoginStatus(true, json.user);
+            }
+        }).fail(function () {
+            window.alert("通信エラー、ページを更新してください。");
     });
+
     $userMenu.on("shown.bs.collapse", function () {
         $userMenuButton.text($userMenuButton.text().slice(0, -1) + "▴");
     });
@@ -796,6 +824,7 @@ $(function () {
     //ユーザー登録モーダルのバリデーション系
     $registerForm.on("submit", function (ev) {
         ev.preventDefault(); //通常の送信処理停止
+        spinner.show();
 
         //バリに通らなかったらクラス付けて終了
         if (!this.checkValidity()) {
@@ -805,7 +834,6 @@ $(function () {
         //バリに通った場合
         $registerForm.addClass("was-validated");
         $registerExecuteButton.prop("disabled", true);  //通信中、ボタン無効
-        spinner.show();
 
         $.ajax({
             url: "/api/register",
@@ -823,12 +851,11 @@ $(function () {
             }  else {
                 showToast(data.message, "danger");
             }
-        }).fail(function () {
-            showToast("通信エラー", "danger");
-        }).always(function () {
-            $registerExecuteButton.prop("disabled", false);
-            spinner.hide();
-        });
+        }).fail(handlingAjaxFailErrors)
+            .always(function () {
+                $registerExecuteButton.prop("disabled", false);
+                spinner.hide();
+            });
     });
 
     //ユーザー名入力検証
@@ -847,7 +874,7 @@ $(function () {
         $registerExecuteButton.prop("disabled", true);  //通信の間、ボタン無効
         spinner.show();
 
-        $.getJSON("/api/user_name_exists?username=" + userName)
+        $.getJSON("/api/user_name_exists", {username: userName})
             .done(function (json) {
                 if (json.exists) {
                     inputEl.setCustomValidity("ユーザー名重複");
@@ -857,8 +884,7 @@ $(function () {
                     inputEl.setCustomValidity("");
                     $userName.removeClass("is-invalid");
                 }
-            })
-            .always(function () {
+            }).always(function () {
                 $registerExecuteButton.prop("disabled", false);
                 spinner.hide();
             });
@@ -939,34 +965,34 @@ $(function () {
                 const errorMsg = userName ? "自動ログインに失敗しました。ログイン画面からお試しください。" : "ユーザー名またはパスワードが一致しません";  //呼び出し場所によって文言変更
                 showToast(errorMsg, "danger");
             }
-        }).fail(function () {
-            showToast("通信エラー", "danger");
-        }).always(function () {
-            $loginExecuteButton.prop("disabled", false);
-            spinner.hide();
-        });
+        }).fail(handlingAjaxFailErrors)
+            .always(function () {
+                $loginExecuteButton.prop("disabled", false);
+                spinner.hide();
+            });
     }
-
     //ログインモーダルを閉じたときフォームをリセット
     $loginModal.on("hidden.bs.modal", function () {
         $loginForm[0].reset();
         $loginForm.removeClass("was-validated");
     });
 
-    // マイファイルボタンのリスナー
-    $myFileCheckbox.on("change", function () {
+
+    /* マイファイルボタンのリスナー */
+    $myFileCheckbox.on("change", function (ev, isNoRefresh) {
         const checked = $myFileCheckbox.is(":checked");
         onlyOwned = checked;
 
+        // 外見調整
         $myFileCheckbox
             .closest("label")
             .toggleClass("btn-outline-info", !checked)
             .toggleClass("btn-info", checked);
 
-        tableRefresh();
+        if (!isNoRefresh) tableRefresh();
     });
 
-    // ログイン履歴ボタンの処理
+    /* ログイン履歴ボタンの処理 */
     function escapeHtml(value) {
         return String(value ?? "")
             .replace(/&/g, "&amp;")
@@ -1005,25 +1031,18 @@ $(function () {
         $loginHistoryTable.html(rowsHtml);
     }
 
-    $loginHistoryBtn.on("click", function () {
-        spinner.show();
-        $loginHistoryBtn.prop("disabled", true);
+    $loginHistoryBtn.on("click", duplicationPrevention(function () {
         $loginHistoryAlert.addClass("d-none");
 
-        $.getJSON("/user/api/login-history")
-            .done(function (json) {
-                renderRows(json);
+        return  $.getJSON("/user/api/login-history")
+            .done(function (data) {
+                renderRows(data);
                 $loginHistoryModal.modal("show");
-            }).fail(function () {
-                showToast("通信エラー", "danger");
-        }).always(function () {
-           spinner.hide();
-           $loginHistoryBtn.prop("disabled", false);
-        });
-    })
+            }).fail(handlingAjaxFailErrors);
+    }))
 
 
-    // パスワード変更モーダルの処理
+    /* パスワード変更モーダルの処理 */
     $changePasswordForm.on("submit", function (ev) {
         ev.preventDefault(); //通常の送信処理停止
 
@@ -1052,12 +1071,11 @@ $(function () {
             }  else {
                 showToast(data.message, "danger");
             }
-        }).fail(function () {
-            showToast("通信エラー", "danger");
-        }).always(function () {
-            $changePasswordSubmitBtn.prop("disabled", false);
-            spinner.hide();
-        });
+        }).fail(handlingAjaxFailErrors)
+            .always(function () {
+                $changePasswordSubmitBtn.prop("disabled", false);
+                spinner.hide();
+            });
     });
 
     // パスワードダブルチェック (CPM = changePasswordModal)
@@ -1091,10 +1109,8 @@ $(function () {
 
 
     // アカウント削除ボタンのリスナー
-    $deleteAccountExecuteButton.on("click", function () {
-        spinner.show();
-        $deleteAccountExecuteButton.prop("disabled", true);
-        $.ajax({
+    $deleteAccountExecuteButton.on("click", duplicationPrevention(function () {
+        return  $.ajax({
             url: "/user/api/delete_user",
             method: "POST",
             dataType: "json",
@@ -1108,20 +1124,13 @@ $(function () {
             } else {
                 showToast("アカウントの削除に失敗しました", "warning");
             }
-        }).fail(function () {
-            showToast("通信エラー", "danger");
-        }).always(function () {
-            spinner.hide();
-            $deleteAccountExecuteButton.prop("disabled", false);
-        });
-    });
+        }).fail(handlingAjaxFailErrors);
+    }));
 
 
     // ログアウト実行ボタンのリスナー
-    $logoutExecuteButton.on("click", function () {
-        $logoutExecuteButton.prop("disabled", true);    //通信の間、ボタン無効
-        spinner.show();
-        $.ajax({
+    $logoutExecuteButton.on("click", duplicationPrevention(function () {
+        return  $.ajax({
             url: "/api/logout",
             method: "POST",
             dataType: "json",
@@ -1132,13 +1141,37 @@ $(function () {
             $logoutModal.modal("hide");
             showToast("ログアウトしました。", "info");
             capacityBarUpdate();
-        }).fail(function () {
-            showToast("通信エラー", "danger")
-        }).always(function () {
-            $logoutExecuteButton.prop("disabled", false);
-            spinner.hide();
-        });
-    });
+        }).fail(handlingAjaxFailErrors);
+    }));
+
+    /**
+     * 通信エラー時処理　（ほかの処理がなければ.fail()に直入れ）
+     * @param jqXHR
+     * @param textStatus
+     */
+    function handlingAjaxFailErrors(jqXHR, textStatus) {
+        if (textStatus === "abort") return showToast("キャンセルしました", "warning");
+        if (textStatus === "timeout") return showToast("タイムアウトしました", "danger");
+        if (textStatus === "parsererror") return showToast("レスポンスの解析に失敗しました", "danger");
+
+        const status = jqXHR.status;
+        if (status === 0) return showToast("通信できませんでした", "danger");
+        if (status === 400) return showToast("リクエストが不正です", "danger");
+        if (status === 401) {
+            showToast("ログイン状態が切れました、再ログインしてください", "danger");
+            changeLoginStatus(false);
+            $loginModal.modal("show");
+            return
+        }
+        if (status === 403) return showToast("アクセス権限がありません", "danger");
+        if (status === 404) return showToast("アクセス先が見つかりません", "danger");
+        if (status === 408) return showToast("タイムアウトしました", "danger");
+        if (status === 409) return showToast("状態が競合しています、ページを更新してください", "danger");
+        if (status === 418) return showToast("私はティーポットです", "warning");
+        if (status === 429) return showToast("アクセスが制限されています", "danger");
+        if (status === 500) return showToast("サーバーエラー", "danger");
+        showToast("通信エラー :" + status + " " + textStatus, "danger");
+    }
 
     //スピナー表示用関数
     const spinner = {
@@ -1185,7 +1218,9 @@ $(function () {
                     $userUsage.text(`${formatBytes(json.userFileSize)} / ${formatBytes(json.userFileSizeLimit)}`);
                     $userProgressBarArea.removeClass("d-none");
                 }
-            })
+            }).fail(function () {
+                showToast("通信エラー、ページを更新してください","danger");
+        })
     }
     capacityBarUpdate();
 });
